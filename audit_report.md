@@ -1,115 +1,96 @@
 ### Antigravity AI Code Audit Report
-Generated on: Fri Dec  4 03:30:32 UTC 2026
+Generated on: Fri Dec  4 03:36:53 UTC 2026
 
 # Repository Code Quality, Architecture, and Structure Review
 
 ## Executive Summary
 
-`CI_CD_Demo` is a lightweight, zero-dependency Node.js utility library and static web calculator showcasing GitHub Actions CI/CD and Antigravity CLI (`agy`) integration.
+`CI_CD_Demo` is a lightweight, zero-dependency Node.js and static web project demonstrating CI/CD with GitHub Actions and the Antigravity CLI (`agy`). The core math library ([src/math.js](file:///home/runner/work/CI_CD_Demo/CI_CD_Demo/src/math.js)) is clean, well-documented, and passes all 8 unit tests with **97.87% line coverage**.
 
-- **Overall Health**: Strong core code quality and test execution (`8/8` unit tests passing, `97.87%` line coverage on `src/math.js`), with full compliance on the zero-dependency policy in [AGENTS.md](file:///home/runner/work/CI_CD_Demo/CI_CD_Demo/AGENTS.md).
-- **Key Gap**: The GitHub Pages deployment pipeline ([cd.yml](file:///home/runner/work/CI_CD_Demo/CI_CD_Demo/.github/workflows/cd.yml)) uploads `public/` without bundling [src/math.js](file:///home/runner/work/CI_CD_Demo/CI_CD_Demo/src/math.js), causing `<script src="math.js">` in [public/index.html](file:///home/runner/work/CI_CD_Demo/CI_CD_Demo/public/index.html#L89) to 404 at runtime and forcing [public/app.js](file:///home/runner/work/CI_CD_Demo/CI_CD_Demo/public/app.js#L29-L49) onto duplicated fallback logic.
+However, the review identified **one high-severity architectural bug** (the GitHub Pages bundle omits `math.js`, causing the live calculator to silently fall back to duplicated inline arithmetic), along with gaps in frontend linting/testing, CI/CD workflow consistency, and root documentation hygiene.
 
 ---
 
 ## 1. Architecture & Repository Structure
 
-### Current Layout
-```text
-.
-├── .github/workflows/       # 5 CI/CD workflows (ci.yml, cd.yml, 3 manual demos)
-├── public/                  # Static web calculator (index.html, app.js, style.css)
-├── src/math.js              # Core math library (CommonJS + window.MathLib dual export)
-├── test/math.test.js        # Native Node.js unit test suite
-├── AGENTS.md                # Agent coding & QA rules
-├── package.json             # Metadata and npm scripts (zero dependencies)
-└── *.md                     # README, audit_report, and 3 CI/CD guides/plans at root
-```
+### Strengths
+- **Clear separation of concerns**: Core logic lives in [src/math.js](file:///home/runner/work/CI_CD_Demo/CI_CD_Demo/src/math.js), unit tests in [test/math.test.js](file:///home/runner/work/CI_CD_Demo/CI_CD_Demo/test/math.test.js), web UI assets in [public/](file:///home/runner/work/CI_CD_Demo/CI_CD_Demo/public), and pipelines in [.github/workflows/](file:///home/runner/work/CI_CD_Demo/CI_CD_Demo/.github/workflows).
+- **Zero-dependency footprint**: [package.json](file:///home/runner/work/CI_CD_Demo/CI_CD_Demo/package.json) relies entirely on built-in Node.js tooling (`node --test`, `node:assert`, `node --check`).
+- **Dual-environment module pattern**: [src/math.js](file:///home/runner/work/CI_CD_Demo/CI_CD_Demo/src/math.js#L84-L91) cleanly supports both CommonJS (`module.exports`) and browser globals (`window.MathLib`).
 
-### Architectural Findings
+### Findings & Risks
 
-1. **Broken Runtime Dependency Between `public/` and `src/` (High)**
-   - [public/index.html](file:///home/runner/work/CI_CD_Demo/CI_CD_Demo/public/index.html#L89) loads `<script src="math.js"></script>`, expecting `math.js` alongside `index.html`.
-   - `public/math.js` does not exist, and [cd.yml](file:///home/runner/work/CI_CD_Demo/CI_CD_Demo/.github/workflows/cd.yml#L26-L33) uploads `public/` directly without copying [src/math.js](file:///home/runner/work/CI_CD_Demo/CI_CD_Demo/src/math.js).
-   - At runtime, `window.MathLib` is `undefined`. [public/app.js](file:///home/runner/work/CI_CD_Demo/CI_CD_Demo/public/app.js#L31-L49) silently falls back to inline operators, bypassing `src/math.js` validation—for example, dividing by zero returns the string `'Error'` styled in green (`#3fb950`) instead of throwing and rendering `Error: Cannot divide by zero` in red (`#f85149`).
-
-2. **CI/CD Workflow Redundancy & Defects (Medium)**
-   - **Broken audit capture in [Manual_CICD.yml](file:///home/runner/work/CI_CD_Demo/CI_CD_Demo/.github/workflows/Manual_CICD.yml#L174-L180)**: `agy --print "..."` prints to stdout instead of redirecting (`>> audit_report.md`), so the committed `audit_report.md` only contains the header and timestamp.
-   - **Action version drift**: [ci.yml](file:///home/runner/work/CI_CD_Demo/CI_CD_Demo/.github/workflows/ci.yml#L17-L21) and [Manual_CICD.yml](file:///home/runner/work/CI_CD_Demo/CI_CD_Demo/.github/workflows/Manual_CICD.yml#L25) use `actions/checkout@v6` and `actions/setup-node@v6`, while [cd.yml](file:///home/runner/work/CI_CD_Demo/CI_CD_Demo/.github/workflows/cd.yml#L28) and [Manual_CI.yml](file:///home/runner/work/CI_CD_Demo/CI_CD_Demo/.github/workflows/Manual_CI.yml#L27-L47) use `@v4`.
-   - **Repeated setup in manual demo workflows**: [Manual_CI.yml](file:///home/runner/work/CI_CD_Demo/CI_CD_Demo/.github/workflows/Manual_CI.yml) and [Manual_CICD.yml](file:///home/runner/work/CI_CD_Demo/CI_CD_Demo/.github/workflows/Manual_CICD.yml) split checkout, Node setup, install, lint, and test into separate jobs, repeating checkout/setup/install on every runner. This is acceptable if intentional for classroom visualization, but inefficient for standard CI.
-
-3. **Root Documentation Clutter & Drift (Low)**
-   - Six Markdown files sit at the repository root (`README.md`, `AGENTS.md`, `audit_report.md`, `cd_implementation_plan.md`, `ci_cd_configuration_guide.md`, `ci_cd_project_tasks.md`). Moving planning/guide documents into a `docs/` folder would improve discoverability.
-   - [README.md](file:///home/runner/work/CI_CD_Demo/CI_CD_Demo/README.md#L5-L12) does not document `public/` or [cd.yml](file:///home/runner/work/CI_CD_Demo/CI_CD_Demo/.github/workflows/cd.yml), and ends with a leftover trigger string at lines [59–60](file:///home/runner/work/CI_CD_Demo/CI_CD_Demo/README.md#L59-L60) (`test line 1 to trigger the pipeline`).
-   - [public/index.html](file:///home/runner/work/CI_CD_Demo/CI_CD_Demo/public/index.html#L30) displays `Deployment v1.1.0` while [package.json](file:///home/runner/work/CI_CD_Demo/CI_CD_Demo/package.json#L3) specifies `"version": "1.0.0"`, and the health card ([index.html](file:///home/runner/work/CI_CD_Demo/CI_CD_Demo/public/index.html#L68-L80)) hardcodes `8 / 8` unit tests and `100%` pass rate.
+| Severity | Area | Finding |
+| :--- | :--- | :--- |
+| **High** | Frontend / CD Integration | [public/index.html](file:///home/runner/work/CI_CD_Demo/CI_CD_Demo/public/index.html#L89) loads `<script src="math.js"></script>`, and [.github/workflows/cd.yml](file:///home/runner/work/CI_CD_Demo/CI_CD_Demo/.github/workflows/cd.yml#L30-L33) uploads `path: public` directly. Because `src/math.js` is never copied into `public/`, `math.js` returns **404** at runtime, `window.MathLib` is `undefined`, and [public/app.js](file:///home/runner/work/CI_CD_Demo/CI_CD_Demo/public/app.js#L29-L46) silently executes its fallback arithmetic instead of `src/math.js`. |
+| **Medium** | Workflow Bug (`Manual_CICD.yml`) | [.github/workflows/Manual_CICD.yml](file:///home/runner/work/CI_CD_Demo/CI_CD_Demo/.github/workflows/Manual_CICD.yml#L180) invokes `agy --print "..."` without redirecting output (`>> audit_report.md`) and without `--dangerously-skip-permissions`, unlike [.github/workflows/ci.yml](file:///home/runner/work/CI_CD_Demo/CI_CD_Demo/.github/workflows/ci.yml#L83). |
+| **Medium** | Workflow Duplication & Drift | Five workflow files exist under [.github/workflows/](file:///home/runner/work/CI_CD_Demo/CI_CD_Demo/.github/workflows) with inconsistent action versions (`actions/checkout@v6` / `setup-node@v6` in [ci.yml](file:///home/runner/work/CI_CD_Demo/CI_CD_Demo/.github/workflows/ci.yml#L17-L21) vs. `@v4` in [cd.yml](file:///home/runner/work/CI_CD_Demo/CI_CD_Demo/.github/workflows/cd.yml#L28) and [Manual_CI.yml](file:///home/runner/work/CI_CD_Demo/CI_CD_Demo/.github/workflows/Manual_CI.yml#L27)). Additionally, [ci.yml](file:///home/runner/work/CI_CD_Demo/CI_CD_Demo/.github/workflows/ci.yml#L87-L96) pushes audit commits back to PR branches, which will fail on fork PRs where secrets and write tokens are restricted. |
+| **Low** | Root Clutter & Doc Drift | Six Markdown files sit in the repository root ([README.md](file:///home/runner/work/CI_CD_Demo/CI_CD_Demo/README.md), [AGENTS.md](file:///home/runner/work/CI_CD_Demo/CI_CD_Demo/AGENTS.md), [audit_report.md](file:///home/runner/work/CI_CD_Demo/CI_CD_Demo/audit_report.md), [cd_implementation_plan.md](file:///home/runner/work/CI_CD_Demo/CI_CD_Demo/cd_implementation_plan.md), [ci_cd_configuration_guide.md](file:///home/runner/work/CI_CD_Demo/CI_CD_Demo/ci_cd_configuration_guide.md), [ci_cd_project_tasks.md](file:///home/runner/work/CI_CD_Demo/CI_CD_Demo/ci_cd_project_tasks.md)). [README.md](file:///home/runner/work/CI_CD_Demo/CI_CD_Demo/README.md#L59-L61) omits `public/` and `cd.yml` from its structure overview and contains leftover pipeline trigger test lines (`test line 1`, `test line 2`). [public/index.html](file:///home/runner/work/CI_CD_Demo/CI_CD_Demo/public/index.html#L30) displays `Deployment v1.1.0` while [package.json](file:///home/runner/work/CI_CD_Demo/CI_CD_Demo/package.json#L3) is `1.0.0`, and [cd_implementation_plan.md](file:///home/runner/work/CI_CD_Demo/CI_CD_Demo/cd_implementation_plan.md#L33) lists unimplemented operations (`SquareRoot`, `Modulo`, `Factorial`). |
 
 ---
 
-## 2. Code Cleanliness & Quality
+## 2. Code Cleanliness & Maintainability
 
 ### [src/math.js](file:///home/runner/work/CI_CD_Demo/CI_CD_Demo/src/math.js)
-- **Strengths**: Clean, concise, modular functions (`add`, `subtract`, `multiply`, `divide`, `power`), centralized `assertNumeric(...args)` validation helper, consistent JSDoc blocks (`@param`, `@returns`, `@throws`), and a clean dual-environment export pattern.
-- **Minor Observations**:
-  - At [line 56](file:///home/runner/work/CI_CD_Demo/CI_CD_Demo/src/math.js#L56), `b === 0 || Object.is(b, -0)` is slightly redundant because `-0 === 0` is already `true` in JavaScript (`b === 0` suffices).
-  - `assertNumeric` checks `typeof arg !== "number" || Number.isNaN(arg)`, which allows `Infinity` / `-Infinity`. Consider `Number.isFinite(arg)` if non-finite values should be rejected.
-  - Uses double quotes (`"number"`), whereas [test/math.test.js](file:///home/runner/work/CI_CD_Demo/CI_CD_Demo/test/math.test.js) and [public/app.js](file:///home/runner/work/CI_CD_Demo/CI_CD_Demo/public/app.js) use single quotes.
+- **Strengths**: Concise, readable functions with full JSDoc annotations and centralized validation in `assertNumeric`.
+- **Issues**:
+  - **Redundant `-0` check** ([src/math.js](file:///home/runner/work/CI_CD_Demo/CI_CD_Demo/src/math.js#L56)): `if (b === 0 || Object.is(b, -0))` is redundant because `-0 === 0` evaluates to `true` in JavaScript.
+  - **Non-finite inputs accepted** ([src/math.js](file:///home/runner/work/CI_CD_Demo/CI_CD_Demo/src/math.js#L8)): `typeof arg !== "number" || Number.isNaN(arg)` permits `Infinity` and `-Infinity`. Using `Number.isFinite(arg)` would enforce strictly finite numbers if desired.
+  - **Minor style inconsistencies**: Uses double quotes (`"number"`), whereas [test/math.test.js](file:///home/runner/work/CI_CD_Demo/CI_CD_Demo/test/math.test.js) and [public/app.js](file:///home/runner/work/CI_CD_Demo/CI_CD_Demo/public/app.js) use single quotes; ends with two trailing blank lines ([src/math.js](file:///home/runner/work/CI_CD_Demo/CI_CD_Demo/src/math.js#L93-L94)).
 
 ### [public/app.js](file:///home/runner/work/CI_CD_Demo/CI_CD_Demo/public/app.js)
-- **Strengths**: Straightforward DOM event wiring and clean `try/catch` error handling.
-- **Improvements**:
-  - Remove the inline arithmetic fallbacks ([lines 31–49](file:///home/runner/work/CI_CD_Demo/CI_CD_Demo/public/app.js#L31-L49)) once `src/math.js` is properly packaged into the site artifact; silently falling back hides broken script loading.
-  - Replace hardcoded inline `resultVal.style.color` assignments ([lines 22, 53, 57](file:///home/runner/work/CI_CD_Demo/CI_CD_Demo/public/app.js#L22-L57)) with CSS state classes (e.g., `.result-success` / `.result-error`).
-  - Not included in `npm run lint` ([package.json](file:///home/runner/work/CI_CD_Demo/CI_CD_Demo/package.json#L8)), though it currently passes `node --check public/app.js`.
+- **Strengths**: Uses `textContent` (preventing XSS), cleanly wraps calculations in `try/catch`, and binds handlers on `DOMContentLoaded`.
+- **Issues**:
+  - **Inconsistent fallback error handling** ([public/app.js](file:///home/runner/work/CI_CD_Demo/CI_CD_Demo/public/app.js#L42)): Because `window.MathLib` is missing on deployment, dividing by zero hits the fallback `b !== 0 ? a / b : 'Error'`, returning the string `'Error'` instead of throwing. As a result, it skips the `catch` block and renders `'Error'` in success green (`#3fb950`) at [line 53](file:///home/runner/work/CI_CD_Demo/CI_CD_Demo/public/app.js#L52-L53) instead of error red (`#f85149`).
+  - **Inline styling instead of CSS classes** ([public/app.js](file:///home/runner/work/CI_CD_Demo/CI_CD_Demo/public/app.js#L22), [L53](file:///home/runner/work/CI_CD_Demo/CI_CD_Demo/public/app.js#L53), [L57](file:///home/runner/work/CI_CD_Demo/CI_CD_Demo/public/app.js#L57)): Hardcoded hex colors duplicate theme tokens from [public/style.css](file:///home/runner/work/CI_CD_Demo/CI_CD_Demo/public/style.css).
+  - **Global `isNaN`** ([public/app.js](file:///home/runner/work/CI_CD_Demo/CI_CD_Demo/public/app.js#L20)): Prefer `Number.isNaN(a) || Number.isNaN(b)` over global `isNaN`.
 
 ### [public/index.html](file:///home/runner/work/CI_CD_Demo/CI_CD_Demo/public/index.html) & [public/style.css](file:///home/runner/work/CI_CD_Demo/CI_CD_Demo/public/style.css)
-- **Strengths**: Semantic HTML5 layout, clean CSS custom properties, responsive grid, and readable visual hierarchy.
-- **Minor Improvements**:
-  - Add `type="button"` to operator buttons ([lines 51–55](file:///home/runner/work/CI_CD_Demo/CI_CD_Demo/public/index.html#L51-L55)) and `aria-live="polite"` to `#result-box` ([line 58](file:///home/runner/work/CI_CD_Demo/CI_CD_Demo/public/index.html#L58)) for accessibility.
-  - Add `@media (prefers-reduced-motion: reduce)` in [public/style.css](file:///home/runner/work/CI_CD_Demo/CI_CD_Demo/public/style.css) for the infinite `.pulse-dot` and `.event-sparkle` animations.
+- **Strengths**: Semantic HTML5 structure, proper `<label for="...">` pairings, responsive CSS grid layout, and clean dark theme.
+- **Minor improvements**:
+  - Add `type="button"` to operator buttons ([public/index.html](file:///home/runner/work/CI_CD_Demo/CI_CD_Demo/public/index.html#L51-L55)) and `aria-live="polite"` on `#result-value` ([line 60](file:///home/runner/work/CI_CD_Demo/CI_CD_Demo/public/index.html#L60)) for accessibility.
+  - Reuse existing CSS variables (`var(--bg-dark)`, `var(--accent-blue)`, etc.) consistently across [public/style.css](file:///home/runner/work/CI_CD_Demo/CI_CD_Demo/public/style.css) instead of repeating hex literals (`#0d1117`, `#3fb950`, `#58a6ff`).
 
 ---
 
-## 3. Test Coverage & Verification
+## 3. Test Coverage & Quality Verification
 
 Verified locally on Node.js `v24.22.3`:
-
-| Check | Command | Result |
-| :--- | :--- | :--- |
-| Linting | `npm run lint` (`node --check src/*.js test/*.js`) | **Pass** (0 errors) |
-| Frontend syntax | `node --check public/app.js` | **Pass** (not in npm script) |
-| Unit tests | `npm test` (`node --test test/*.test.js`) | **Pass** (`8/8` tests, ~80 ms) |
-
-### Code Coverage (`node --test --experimental-test-coverage`)
+- `npm test`: **8 / 8 passed** (`~85ms`)
+- `npm run lint`: **Passed** (exit code `0`)
+- `node --check public/app.js`: **Passed** (not currently included in `npm run lint`)
+- `node --test --experimental-test-coverage test/*.test.js`:
 
 | File | Line % | Branch % | Function % | Uncovered Lines |
 | :--- | :---: | :---: | :---: | :--- |
-| [src/math.js](file:///home/runner/work/CI_CD_Demo/CI_CD_Demo/src/math.js) | **97.87%** | **93.33%** | **100.00%** | `90–91` (`window.MathLib` browser export) |
-| [public/app.js](file:///home/runner/work/CI_CD_Demo/CI_CD_Demo/public/app.js) | *Not tested* | *Not tested* | *Not tested* | All (no DOM/UI tests) |
+| [src/math.js](file:///home/runner/work/CI_CD_Demo/CI_CD_Demo/src/math.js) | 97.87% | 93.33% | 100.00% | 90–91 (`window.MathLib` export) |
+| [public/app.js](file:///home/runner/work/CI_CD_Demo/CI_CD_Demo/public/app.js) | 0.00% | 0.00% | 0.00% | Entire file (untested) |
 
-### Test Suite Gaps ([test/math.test.js](file:///home/runner/work/CI_CD_Demo/CI_CD_Demo/test/math.test.js))
-- **Error type not asserted**: [Lines 32–38](file:///home/runner/work/CI_CD_Demo/CI_CD_Demo/test/math.test.js#L32-L38) match the error message regex but do not verify `TypeError` explicitly (e.g., `{ name: 'TypeError', message: /Arguments must be valid numbers/ }`).
-- **Missing edge cases**: Negative operands for `subtract`/`multiply`/`divide`, floating-point precision (e.g., `add(0.1, 0.2)`), `Infinity`/`-Infinity`, negative bases with fractional exponents (`power(-2, 0.5)` returning `NaN`), and validating the browser `window.MathLib` export branch.
-- **No frontend tests**: [public/app.js](file:///home/runner/work/CI_CD_Demo/CI_CD_Demo/public/app.js) has no automated tests covering operation dispatch or error rendering.
+### Coverage Gaps
+1. **Error type not asserted**: [test/math.test.js](file:///home/runner/work/CI_CD_Demo/CI_CD_Demo/test/math.test.js#L32-L38) is titled `math functions throw TypeError for non-numeric arguments`, but `assert.throws(..., /Arguments must be valid numbers/)` only checks the message, not `TypeError` (e.g., `{ name: 'TypeError', message: /.../ }`).
+2. **Missing edge-case tests**: No assertions for floating-point/decimal operations (`divide(5, 2)`), negative inputs across `subtract`/`multiply`/`divide`/`power`, `Infinity`/`-Infinity`, missing arguments (e.g., `add(1)`), or the browser export branch (`window.MathLib`).
+3. **No frontend or packaging tests**: [public/app.js](file:///home/runner/work/CI_CD_Demo/CI_CD_Demo/public/app.js) has no automated tests, and [.github/workflows/cd.yml](file:///home/runner/work/CI_CD_Demo/CI_CD_Demo/.github/workflows/cd.yml) does not verify that `math.js` exists in the packaged Pages directory.
 
 ---
 
 ## 4. Adherence to [AGENTS.md](file:///home/runner/work/CI_CD_Demo/CI_CD_Demo/AGENTS.md)
 
-| Policy | Status | Details |
+| Policy | Status | Notes |
 | :--- | :---: | :--- |
-| **Run `npm test` & Zero Breakages** | Compliant | All `8/8` unit tests pass locally and are enforced in [ci.yml](file:///home/runner/work/CI_CD_Demo/CI_CD_Demo/.github/workflows/ci.yml#L34-L35). |
-| **Run `npm run lint` & verify formatting** | Partial | `npm run lint` passes and runs in CI, but `node --check` only checks syntax (not formatting/style) and excludes `public/app.js`. |
-| **Simple, modular, cleanly documented code** | Compliant | [src/math.js](file:///home/runner/work/CI_CD_Demo/CI_CD_Demo/src/math.js) has clear JSDoc and helper decomposition; [public/app.js](file:///home/runner/work/CI_CD_Demo/CI_CD_Demo/public/app.js) is clean aside from fallback duplication. |
-| **Vanilla JavaScript** | Compliant | Pure vanilla JS across `src/`, `test/`, and `public/`. |
-| **Unit tests in `test/` using `node --test`** | Compliant | [test/math.test.js](file:///home/runner/work/CI_CD_Demo/CI_CD_Demo/test/math.test.js) uses `node:test` and `node:assert`. |
-| **Avoid third-party dependencies** | Compliant | Zero npm `dependencies` or `devDependencies` in [package.json](file:///home/runner/work/CI_CD_Demo/CI_CD_Demo/package.json). |
+| **1. Run Tests (`npm test`)** | **Pass** | All 8 tests in [test/math.test.js](file:///home/runner/work/CI_CD_Demo/CI_CD_Demo/test/math.test.js) pass locally and in CI. |
+| **1. Run Linting & Verify Formatting (`npm run lint`)** | **Partial** | `npm run lint` passes, but [package.json](file:///home/runner/work/CI_CD_Demo/CI_CD_Demo/package.json#L8) runs `node --check src/*.js test/*.js`, which only checks syntax, **misses `public/*.js`**, and does not check formatting consistency (mixed quote styles, trailing blank lines). |
+| **1. Zero Breakages** | **Pass** | No failing tests. |
+| **2. Simple, modular, cleanly documented code** | **Pass** | Strong JSDoc coverage in [src/math.js](file:///home/runner/work/CI_CD_Demo/CI_CD_Demo/src/math.js); [public/app.js](file:///home/runner/work/CI_CD_Demo/CI_CD_Demo/public/app.js) would benefit from removing duplicated math fallbacks. |
+| **2. Vanilla JavaScript** | **Pass** | Entire codebase uses vanilla JavaScript with CommonJS/browser script compatibility. |
+| **2. Unit tests in `test/` (`node --test`) for new features** | **Partial** | Followed for `src/math.js` (including `power()` and validation), but not for the web UI logic added in [public/app.js](file:///home/runner/work/CI_CD_Demo/CI_CD_Demo/public/app.js). |
+| **3. Avoid third-party dependencies** | **Pass** | Zero npm dependencies in [package.json](file:///home/runner/work/CI_CD_Demo/CI_CD_Demo/package.json). *(Note: [public/index.html](file:///home/runner/work/CI_CD_Demo/CI_CD_Demo/public/index.html#L8-L10) loads Google Fonts externally at browser runtime.)* |
 
 ---
 
 ## 5. Prioritized Recommendations
 
-1. **Package `src/math.js` in the CD build (High)**: In [cd.yml](file:///home/runner/work/CI_CD_Demo/CI_CD_Demo/.github/workflows/cd.yml), stage the site into a build directory (e.g., copy `public/*` and `src/math.js` into `_site/`) before `actions/upload-pages-artifact@v3`, and remove the silent inline fallbacks in [public/app.js](file:///home/runner/work/CI_CD_Demo/CI_CD_Demo/public/app.js).
-2. **Include `public/*.js` in `npm run lint` (Medium)**: Update `"lint"` in [package.json](file:///home/runner/work/CI_CD_Demo/CI_CD_Demo/package.json#L8) to `node --check src/*.js test/*.js public/*.js`, and align quote style across JS files.
-3. **Fix [Manual_CICD.yml](file:///home/runner/work/CI_CD_Demo/CI_CD_Demo/.github/workflows/Manual_CICD.yml#L180) & align workflow action versions (Medium)**: Append `>> audit_report.md` to the `agy --print` invocation in `Manual_CICD.yml` and standardize `actions/checkout` / `actions/setup-node` versions across all workflow files.
-4. **Harden unit tests (Low–Medium)**: Assert `TypeError` explicitly in [test/math.test.js](file:///home/runner/work/CI_CD_Demo/CI_CD_Demo/test/math.test.js), cover floating-point/negative/`Infinity` edge cases, and consider adding `--experimental-test-coverage` to CI reporting.
-5. **Clean up docs & version drift (Low)**: Remove the leftover trigger line in [README.md](file:///home/runner/work/CI_CD_Demo/CI_CD_Demo/README.md#L59-L60), document `public/` and `cd.yml`, align the version shown in [public/index.html](file:///home/runner/work/CI_CD_Demo/CI_CD_Demo/public/index.html#L30) with [package.json](file:///home/runner/work/CI_CD_Demo/CI_CD_Demo/package.json#L3), and organize planning/guide docs under `docs/`.
+1. **Fix `math.js` packaging in CD**: Update [.github/workflows/cd.yml](file:///home/runner/work/CI_CD_Demo/CI_CD_Demo/.github/workflows/cd.yml) to assemble a `dist/` folder (copying `public/*` and `src/math.js`) before `actions/upload-pages-artifact@v3`, and remove the duplicated arithmetic fallbacks in [public/app.js](file:///home/runner/work/CI_CD_Demo/CI_CD_Demo/public/app.js#L29-L49) so missing-module errors fail loudly.
+2. **Expand lint scope**: Update `"lint"` in [package.json](file:///home/runner/work/CI_CD_Demo/CI_CD_Demo/package.json#L8) to include `public/*.js` (`node --check src/*.js test/*.js public/*.js`).
+3. **Strengthen unit tests**: Assert `TypeError` explicitly in [test/math.test.js](file:///home/runner/work/CI_CD_Demo/CI_CD_Demo/test/math.test.js#L32-L38), add edge-case coverage (decimals, negatives, `Infinity`, missing args), and extract pure calculation/formatting logic from [public/app.js](file:///home/runner/work/CI_CD_Demo/CI_CD_Demo/public/app.js) so it can be unit-tested with `node --test`.
+4. **Fix & standardize workflows**: Redirect `agy --print` output to `audit_report.md` (and add `--dangerously-skip-permissions`) in [.github/workflows/Manual_CICD.yml](file:///home/runner/work/CI_CD_Demo/CI_CD_Demo/.github/workflows/Manual_CICD.yml#L180), align GitHub Action versions across workflows, and guard `git push` in [ci.yml](file:///home/runner/work/CI_CD_Demo/CI_CD_Demo/.github/workflows/ci.yml) against fork PRs.
+5. **Clean up docs & minor style**: Remove stray trigger lines from [README.md](file:///home/runner/work/CI_CD_Demo/CI_CD_Demo/README.md#L59-L61), organize planning/guide docs under `docs/`, standardize quote style, and simplify `b === 0 || Object.is(b, -0)` to `b === 0` in [src/math.js](file:///home/runner/work/CI_CD_Demo/CI_CD_Demo/src/math.js#L56).
